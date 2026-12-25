@@ -5,25 +5,34 @@ import useAuth from "./useAuth";
 
 export const axiosSecure = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
-  withCredentials: true,
 });
+
+axiosSecure.interceptors.request.use((config) => {
+  const token = localStorage.getItem("survey-vista-token");
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
 const useAxiosSecure = () => {
   const { logOut } = useAuth();
   const navigate = useNavigate();
   useEffect(() => {
-    axiosSecure.interceptors.response.use(
+    const interceptorId = axiosSecure.interceptors.response.use(
       (res) => {
         return res;
       },
       async (error) => {
-        // console.log("error tracked in the interceptor", error.response);
-        if (error.response.status === 401 || error.response.status === 403) {
-          await logOut();
-          navigate("/login");
+        if (error.response?.status === 401) {
+          logOut();
+          navigate("/login", { replace: true });
         }
         return Promise.reject(error);
       }
     );
+
+    return () => axiosSecure.interceptors.response.eject(interceptorId);
   }, [logOut, navigate]);
 
   return axiosSecure;

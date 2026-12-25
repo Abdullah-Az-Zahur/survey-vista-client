@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 const useSurvey = () => {
     const axiosPublic = useAxiosPublic();
 
-    const {data: surveys = [], isPending: loading, refetch} = useQuery({
+    const {data: surveys = [], isPending: loading, refetch, error} = useQuery({
         queryKey: ['surveys'],
         queryFn: async()=> {
             const res = await axiosPublic.get('/survey');
@@ -13,7 +13,7 @@ const useSurvey = () => {
         }
     })
 
-    return [surveys, loading, refetch];
+    return [surveys, loading, refetch, error];
 };
 
 export default useSurvey;

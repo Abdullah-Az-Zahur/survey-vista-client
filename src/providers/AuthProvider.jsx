@@ -1,121 +1,130 @@
 import PropTypes from "prop-types";
-import { createContext, useEffect, useState } from "react";
-import {
-  GoogleAuthProvider,
-  createUserWithEmailAndPassword,
-  getAuth,
-  onAuthStateChanged,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-  updateProfile,
-} from "firebase/auth";
-import { app } from "../firebase/firebase.config";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-export const AuthContext = createContext(null);
-const auth = getAuth(app);
-const googleProvider = new GoogleAuthProvider();
+import { AuthContext } from "./AuthContext";
+
+const api = axios.create({ baseURL: import.meta.env.VITE_API_URL });
+const TOKEN_KEY = "survey-vista-token";
+const USER_KEY = "survey-vista-user";
 
 const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const createUser = (email, password) => {
-    setLoading(true);
-    return createUserWithEmailAndPassword(auth, email, password);
-  };
-
-  const signIn = (email, password) => {
-    setLoading(true);
-    return signInWithEmailAndPassword(auth, email, password);
-  };
-
-  const signInWithGoogle = () => {
-    setLoading(true);
-    return signInWithPopup(auth, googleProvider);
-  };
-
-  const resetPassword = (email) => {
-    setLoading(true);
-    return sendPasswordResetEmail(auth, email);
-  };
-
-  const logOut = async () => {
-    setLoading(true);
-    // await axios.get(`${import.meta.env.VITE_API_URL}/logout`, {
-    //   withCredentials: true,
-    // })
-
-    return signOut(auth);
-  };
-
-  const updateUserProfile = (name, photo) => {
-    return updateProfile(auth.currentUser, {
-      displayName: name,
-      photoURL: photo,
-    });
-  };
-  // Get token from server
-  const getToken = async (email) => {
-    const { data } = await axios.post(
-      `${import.meta.env.VITE_API_URL}/jwt`,
-      { email },
-      { withCredentials: true }
-    );
-    return data;
-  };
-
-  // save user
-  const saveUser = async (user) => {
-    const currentUser = {
-      email: user?.email,
-      role: "user",
-      status: "Verified",
-      pro: "no",
-    };
-    const { data } = await axios.put(
-      `${import.meta.env.VITE_API_URL}/user`,
-      currentUser
-    );
-    return data;
-  };
-
-  // onAuthStateChange
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      if (currentUser) {
-        getToken(currentUser.email);
-        saveUser(currentUser);
-      }
-      setLoading(false);
-    });
-    return () => {
-      return unsubscribe();
-    };
+  const saveSession = useCallback((session) => {
+    localStorage.setItem(TOKEN_KEY, session.token);
+    localStorage.setItem(USER_KEY, JSON.stringify(session.user));
+    setUser(session.user);
   }, []);
 
-  const authInfo = {
-    user,
-    loading,
-    setLoading,
-    createUser,
-    signIn,
-    signInWithGoogle,
-    resetPassword,
-    logOut,
-    updateUserProfile,
-  };
-
-  return (
-    <AuthContext.Provider value={authInfo}>{children}</AuthContext.Provider>
+  const authenticate = useCallback(
+    async (path, credentials) => {
+      setLoading(true);
+      try {
+        const { data } = await api.post(path, credentials);
+        saveSession(data);
+        return data.user;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [saveSession]
   );
+
+  const createUser = useCallback(
+    (account) => authenticate("/auth/register", account),
+    [authenticate]
+  );
+
+  const signIn = useCallback(
+    (email, password) => authenticate("/auth/login", { email, password }),
+    [authenticate]
+  );
+
+  const signInWithGoogle = useCallback(
+    (credential) => authenticate("/auth/google", { credential }),
+    [authenticate]
+  );
+
+  const logOut = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    setUser(null);
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) return null;
+
+    const { data } = await api.get("/auth/me", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+    setUser(data.user);
+    return data.user;
+  }, []);
+
+  useEffect(() => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) {
+      setLoading(false);
+      return undefined;
+    }
+
+    let cachedUser = null;
+    try {
+      cachedUser = JSON.parse(localStorage.getItem(USER_KEY) || "null");
+    } catch {
+      localStorage.removeItem(USER_KEY);
+    }
+
+    let mounted = true;
+    api
+      .get("/auth/me", {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .then(({ data }) => {
+        if (mounted) {
+          localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+          setUser(data.user);
+        }
+      })
+      .catch((error) => {
+        if (!mounted) return;
+        if (error.response?.status === 401 || error.response?.status === 404) {
+          logOut();
+          return;
+        }
+        console.error("Unable to restore the signed-in session:", error);
+        setUser(cachedUser);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [logOut]);
+
+  const authInfo = useMemo(
+    () => ({
+      user,
+      loading,
+      createUser,
+      signIn,
+      signInWithGoogle,
+      logOut,
+      refreshUser,
+    }),
+    [user, loading, createUser, signIn, signInWithGoogle, logOut, refreshUser]
+  );
+
+  return <AuthContext.Provider value={authInfo}>{children}</AuthContext.Provider>;
 };
 
 AuthProvider.propTypes = {
-  // Array of children.
-  children: PropTypes.array,
+  children: PropTypes.node.isRequired,
 };
 
 export default AuthProvider;

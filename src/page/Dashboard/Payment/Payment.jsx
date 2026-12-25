@@ -1,46 +1,59 @@
 import { loadStripe } from "@stripe/stripe-js";
-import SectionTitle from "../../../components/SectionTitle/SectionTitle";
 import { Elements } from "@stripe/react-stripe-js";
+import { Link, useLocation } from "react-router-dom";
 import CheckoutForm from "./CheckoutForm";
-import { useLocation } from "react-router-dom";
 
-const stripePromise = loadStripe(import.meta.env.VITE_Payment_Gateway_PK);
+const publishableKey = import.meta.env.VITE_Payment_Gateway_PK;
+const stripePromise = publishableKey ? loadStripe(publishableKey) : null;
 
 const Payment = () => {
   const location = useLocation();
-  const { type } = location.state || {};
-  return (
-    <div className="">
-      <SectionTitle
-        heading="Payment"
-        subHeading="Please pay to become Pro user"
-      ></SectionTitle>
-      <div className=" container mx-auto my-5">
-        <div className="md:pl-5 pl-2">
-          <h2>Test Card Example</h2>
-          <div className="flex gap-5">
-            <h2>card Number :</h2>
-            <p>5555555555554444</p>
-          </div>
+  const type = location.state?.type;
 
-          <div className="flex gap-5">
-            <h2>Date : </h2>
-            <p>12 / 35 612 14512</p>
-          </div>
+  if (!publishableKey) {
+    return (
+      <div className="page-container payment-page">
+        <div className="empty-state">
+          <h1>Payments are not configured</h1>
+          <p>Add the Stripe publishable key to the client environment.</p>
         </div>
-        <div className=" text-center py-5">
-          {type === "pro" && (
-            <p className="md:text-3xl text-xl font-bold">Buy Premium</p>
-          )}
-          {type === "surveyor" && (
-            <p className="md:text-3xl text-xl font-bold">Become Surveyor</p>
-          )}
-        </div>
-
-        <Elements stripe={stripePromise}>
-          <CheckoutForm type={type}></CheckoutForm>
-        </Elements>
       </div>
+    );
+  }
+
+  if (type !== "pro") {
+    return (
+      <div className="page-container payment-page">
+        <div className="empty-state">
+          <h1>Choose a membership first</h1>
+          <p>Select Pro membership to continue to secure checkout.</p>
+          <Link to="/pricing" className="button button--primary">View pricing</Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page-container payment-page">
+      <header className="payment-intro">
+        <p className="eyebrow">One-time payment</p>
+        <h1>Join Survey Vista Pro</h1>
+        <p>Bring more context to the surveys that matter to you.</p>
+      </header>
+      <section className="payment-panel">
+        <div className="payment-summary">
+          <span className="topic-pill">Pro membership</span>
+          <h2>Pro access</h2>
+          <p>Comment on surveys and take part in richer conversations.</p>
+          <strong>$10 <span>one-time</span></strong>
+        </div>
+        <div className="payment-form">
+          <h2>Secure checkout</h2>
+          <Elements stripe={stripePromise}>
+            <CheckoutForm type={type} />
+          </Elements>
+        </div>
+      </section>
     </div>
   );
 };

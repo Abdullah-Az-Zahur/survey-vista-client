@@ -1,169 +1,150 @@
-import { Link, useNavigate } from 'react-router-dom'
-import { FcGoogle } from 'react-icons/fc'
-import useAuth from '../../hooks/useAuth'
-import toast from 'react-hot-toast'
-import { TbFidgetSpinner } from 'react-icons/tb'
-import { imageUpload } from '../../api/utils'
+import { Link, useNavigate } from "react-router-dom";
+import { GoogleLogin } from "@react-oauth/google";
+import { motion } from "framer-motion";
+import toast from "react-hot-toast";
+import { TbFidgetSpinner } from "react-icons/tb";
+import { imageUpload } from "../../api/utils";
+import useAuth from "../../hooks/useAuth";
 
 const SignUp = () => {
-  const navigate = useNavigate()
-  const {
-    createUser,
-    signInWithGoogle,
-    updateUserProfile,
-    loading,
-    setLoading,
-  } = useAuth()
+  const navigate = useNavigate();
+  const { createUser, signInWithGoogle, loading } = useAuth();
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
-  const handleSubmit = async e => {
-    e.preventDefault()
-    const form = e.target
-    const name = form.name.value
-    const email = form.email.value
-    const password = form.password.value
-    const image = form.image.files[0]
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
 
     try {
-      setLoading(true)
-      // 1. Upload image and get image url
-      const image_url = await imageUpload(image)
-      console.log(image_url)
-      //2. User Registration
-      const result = await createUser(email, password)
-      console.log(result)
+      let photoURL = "";
+      const image = form.get("image");
+      if (image instanceof File && image.size > 0) {
+        photoURL = await imageUpload(image);
+      }
 
-      // 3. Save username and photo in firebase
-      await updateUserProfile(name, image_url)
-      navigate('/')
-      toast.success('Signup Successful')
-    } catch (err) {
-      console.log(err)
-      toast.error(err.message)
+      await createUser({
+        name: form.get("name"),
+        email: form.get("email"),
+        password: form.get("password"),
+        photoURL,
+      });
+      toast.success("Your account is ready!");
+      navigate("/", { replace: true });
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message || "Unable to create account.");
     }
-  }
+  };
 
-  // handle google signin
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSuccess = async (response) => {
+    if (!response.credential) {
+      toast.error("Google did not return a sign-in credential.");
+      return;
+    }
     try {
-      await signInWithGoogle()
-
-      navigate('/')
-      toast.success('Signup Successful')
-    } catch (err) {
-      console.log(err)
-      toast.error(err.message)
+      await signInWithGoogle(response.credential);
+      toast.success("Your account is ready!");
+      navigate("/", { replace: true });
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Google sign-in failed.");
     }
-  }
+  };
 
   return (
-    <div className='flex justify-center items-center min-h-screen'>
-      <div className='flex flex-col max-w-md p-6 rounded-md sm:p-10 bg-gray-100 text-gray-900'>
-        <div className='mb-8 text-center'>
-          <h1 className='my-3 text-4xl font-bold'>Sign Up</h1>
-          <p className='text-sm text-gray-400'>Welcome to StayVista</p>
-        </div>
-        <form onSubmit={handleSubmit} className='space-y-6'>
-          <div className='space-y-4'>
-            <div>
-              <label htmlFor='email' className='block mb-2 text-sm'>
-                Name
-              </label>
-              <input
-                type='text'
-                name='name'
-                id='name'
-                placeholder='Enter Your Name Here'
-                className='w-full px-3 py-2 border rounded-md border-gray-300 focus:outline-rose-500 bg-gray-200 text-gray-900'
-                data-temp-mail-org='0'
-              />
-            </div>
-            <div>
-              <label htmlFor='image' className='block mb-2 text-sm'>
-                Select Image:
-              </label>
-              <input
-                required
-                type='file'
-                id='image'
-                name='image'
-                accept='image/*'
-              />
-            </div>
-            <div>
-              <label htmlFor='email' className='block mb-2 text-sm'>
-                Email address
-              </label>
-              <input
-                type='email'
-                name='email'
-                id='email'
-                required
-                placeholder='Enter Your Email Here'
-                className='w-full px-3 py-2 border rounded-md border-gray-300 focus:outline-rose-500 bg-gray-200 text-gray-900'
-                data-temp-mail-org='0'
-              />
-            </div>
-            <div>
-              <div className='flex justify-between'>
-                <label htmlFor='password' className='text-sm mb-2'>
-                  Password
-                </label>
-              </div>
-              <input
-                type='password'
-                name='password'
-                autoComplete='new-password'
-                id='password'
-                required
-                placeholder='*******'
-                className='w-full px-3 py-2 border rounded-md border-gray-300 focus:outline-rose-500 bg-gray-200 text-gray-900'
-              />
-            </div>
-          </div>
-
-          <div>
-            <button
-              disabled={loading}
-              type='submit'
-              className='bg-rose-500 w-full rounded-md py-3 text-white'
-            >
-              {loading ? (
-                <TbFidgetSpinner className='animate-spin m-auto' />
-              ) : (
-                'Continue'
-              )}
-            </button>
-          </div>
-        </form>
-        <div className='flex items-center pt-4 space-x-1'>
-          <div className='flex-1 h-px sm:w-16 dark:bg-gray-700'></div>
-          <p className='px-3 text-sm dark:text-gray-400'>
-            Signup with social accounts
-          </p>
-          <div className='flex-1 h-px sm:w-16 dark:bg-gray-700'></div>
-        </div>
-        <button
-          disabled={loading}
-          onClick={handleGoogleSignIn}
-          className='disabled:cursor-not-allowed flex justify-center items-center space-x-2 border m-3 p-2 border-gray-300 border-rounded cursor-pointer'
-        >
-          <FcGoogle size={32} />
-
-          <p>Continue with Google</p>
-        </button>
-        <p className='px-6 text-sm text-center text-gray-400'>
-          Already have an account?{' '}
-          <Link
-            to='/login'
-            className='hover:underline hover:text-rose-500 text-gray-600'
-          >
-            Login
+    <main className="auth-page">
+      <motion.section
+        className="auth-card auth-card--signup"
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35 }}
+      >
+        <div className="auth-card__intro">
+          <Link to="/" className="brand-lockup">
+            <span className="brand-mark">S</span>
+            <span>Survey Vista</span>
           </Link>
-          .
-        </p>
-      </div>
-    </div>
-  )
-}
+          <p className="eyebrow">MAKE EVERY OPINION COUNT</p>
+          <h1>Better decisions begin with you.</h1>
+          <p className="auth-copy">
+            Join a community turning real experiences into meaningful insights.
+          </p>
+          <div className="auth-note">
+            <span aria-hidden="true">✳</span>
+            Create a free account and take part in the conversation.
+          </div>
+        </div>
 
-export default SignUp
+        <div className="auth-card__form">
+          <div className="auth-heading">
+            <h2>Create your account</h2>
+            <p>It only takes a moment to get started.</p>
+          </div>
+          <form onSubmit={handleSubmit} className="auth-fields">
+            <label>
+              Your name
+              <input
+                type="text"
+                name="name"
+                autoComplete="name"
+                placeholder="Alex Morgan"
+                required
+              />
+            </label>
+            <label>
+              Email address
+              <input
+                type="email"
+                name="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                required
+              />
+            </label>
+            <label>
+              Password
+              <input
+                type="password"
+                name="password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                placeholder="At least 8 characters"
+                required
+              />
+            </label>
+            <label>
+              Profile photo <span className="field-optional">optional</span>
+              <input type="file" name="image" accept="image/*" />
+            </label>
+            <button className="button button--primary auth-submit" disabled={loading}>
+              {loading ? <TbFidgetSpinner className="animate-spin" /> : "Create account"}
+            </button>
+          </form>
+
+          <div className="auth-divider"><span>or sign up with</span></div>
+          {googleClientId ? (
+            <div className="google-login">
+              <GoogleLogin
+                onSuccess={handleGoogleSuccess}
+                onError={() => toast.error("Google sign-in was cancelled or failed.")}
+                width="320"
+                text="signup_with"
+                shape="rectangular"
+                theme="outline"
+              />
+            </div>
+          ) : (
+            <p className="auth-config-note">
+              Google sign-in will be available after `VITE_GOOGLE_CLIENT_ID`
+              is configured.
+            </p>
+          )}
+          <p className="auth-switch">
+            Already have an account? <Link to="/login">Sign in</Link>
+          </p>
+        </div>
+      </motion.section>
+    </main>
+  );
+};
+
+export default SignUp;

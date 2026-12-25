@@ -1,147 +1,214 @@
-import { useLoaderData } from "react-router-dom";
-import DatePicker from "react-datepicker";
-import { useState } from "react";
-import useAuth from "../../../hooks/useAuth";
-import { axiosSecure } from "../../../hooks/useAxiosSecure";
-import Swal from "sweetalert2";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useParams } from "react-router-dom";
+import toast from "react-hot-toast";
+import LoadingSpinner from "../../../components/Shared/LoadingSpinner";
+import useAxiosPublic from "../../../hooks/useAxiosPublic";
+import useAxiosSecure from "../../../hooks/useAxiosSecure";
+
+const categories = [
+  "Customer Satisfaction",
+  "Employee Engagement",
+  "Market Research",
+  "Product Feedback",
+  "Event Feedback",
+  "Health and Wellness",
+  "Educational Feedback",
+  "Brand Awareness",
+  "Community and Social Research",
+  "User Experience (UX)",
+];
+
+const toDateInput = (value) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
+};
 
 const UpdateSurvey = () => {
-  const [startDate, setStartDate] = useState(new Date());
-  const { _id, title, description, deadline, category } = useLoaderData();
-  const { user } = useAuth();
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const axiosPublic = useAxiosPublic();
+  const axiosSecure = useAxiosSecure();
+  const [questions, setQuestions] = useState([]);
 
-  const handleFormSubmit = async (e) => {
-    e.preventDefault();
-    const form = e.target;
-    const title = form.title.value;
-    const description = form.description.value;
-    const deadline = startDate;
-    const category = form.category.value;
-    const currentTime = new Date();
-    const status = "publish";
-    const yes = 0;
-    const no = 0;
-    const surveyor = {
-      email: user?.email,
-    };
+  const { data: survey, isLoading, isError } = useQuery({
+    queryKey: ["survey", id],
+    queryFn: async () => {
+      const { data } = await axiosPublic.get(`/survey/${id}`);
+      return data;
+    },
+  });
 
-    try {
-      const surveyData = {
-        title,
-        description,
-        deadline,
-        category,
-        currentTime,
-        status,
-        yes,
-        no,
-        surveyor,
-      };
-      console.log(surveyData);
-      // patch request to server
-      const surveyRes = await axiosSecure.patch(`/survey/${_id}`, surveyData);
-      console.log(surveyRes);
-      if (surveyRes.data.modifiedCount > 0) {
-        // show success popup
-        // reset();
-        Swal.fire({
-          position: "top-end",
-          icon: "success",
-          title: `${title} is updated to the menu.`,
-          showConfirmButton: false,
-          timer: 1500,
-        });
-      }
-    } catch (err) {
-      console.log(err);
+  useEffect(() => {
+    if (survey) {
+      setQuestions(
+        survey.questions?.length
+          ? survey.questions.map((question, index) => ({
+              id: String(question.id || index + 1),
+              title: question.title || question.text || "",
+            }))
+          : [{ id: "1", title: survey.title }]
+      );
     }
+  }, [survey]);
+
+  const updateSurvey = useMutation({
+    mutationFn: async (updatedSurvey) => {
+      const { data } = await axiosSecure.patch(`/survey/${id}`, updatedSurvey);
+      return data;
+    },
+    onSuccess: async () => {
+      toast.success("Survey updated.");
+      await queryClient.invalidateQueries({ queryKey: ["survey", id] });
+      await queryClient.invalidateQueries({ queryKey: ["surveys"] });
+      navigate("/dashboard/my-listings");
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || "Unable to update survey.");
+    },
+  });
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const cleanQuestions = questions.map((question) => ({
+      ...question,
+      title: question.title.trim(),
+    }));
+    if (cleanQuestions.some((question) => !question.title)) {
+      toast.error("Please complete each survey question.");
+      return;
+    }
+
+    updateSurvey.mutate({
+      title: String(form.get("title")).trim(),
+      description: String(form.get("description")).trim(),
+      category: form.get("category"),
+      deadline: form.get("deadline"),
+      questions: cleanQuestions,
+    });
   };
 
+  if (isLoading) return <LoadingSpinner />;
+  if (isError || !survey) {
+    return <div className="empty-state">This survey could not be loaded.</div>;
+  }
+
   return (
-    <div className="flex justify-center items-center min-h-[calc(100vh-306px)] my-12">
-      <section className=" p-2 md:p-6 mx-auto bg-white rounded-md shadow-md ">
-        <h2 className="text-lg font-semibold text-gray-700 capitalize ">
-          Update Survey
-        </h2>
-
-        <form onSubmit={handleFormSubmit}>
-          <div className="grid grid-cols-1 gap-6 mt-4 sm:grid-cols-2">
+    <section className="dashboard-form-page">
+      <header className="dashboard-page-heading">
+        <p className="eyebrow">Surveyor workspace</p>
+        <h1>Edit survey</h1>
+        <p>Make changes to the survey details and questions.</p>
+      </header>
+      <form className="dashboard-card page-form survey-builder" onSubmit={handleSubmit}>
+        <label>
+          Survey title
+          <input
+            name="title"
+            defaultValue={survey.title}
+            minLength={5}
+            maxLength={120}
+            required
+          />
+        </label>
+        <label>
+          Description
+          <textarea
+            name="description"
+            defaultValue={survey.description}
+            minLength={10}
+            maxLength={1000}
+            required
+          />
+        </label>
+        <div className="survey-builder__fields">
+          <label>
+            Category
+            <select name="category" defaultValue={survey.category} required>
+              {categories.map((category) => (
+                <option value={category} key={category}>{category}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Deadline
+            <input
+              name="deadline"
+              type="date"
+              min={new Date().toISOString().slice(0, 10)}
+              defaultValue={toDateInput(survey.deadline)}
+              required
+            />
+          </label>
+        </div>
+        <div className="question-builder">
+          <div className="question-builder__heading">
             <div>
-              <label className="text-gray-700 " htmlFor="job_title">
-                Survey Title
-              </label>
-              <input
-                defaultValue={title}
-                id="title"
-                name="title"
-                type="text"
-                className="block w-full px-4 py-2 mt-2 text-gray-700 bg-white border border-gray-200 rounded-md  focus:border-blue-400 focus:ring-blue-300 focus:ring-opacity-40  focus:outline-none focus:ring"
-              />
+              <h2>Questions</h2>
+              <p>Response counts are preserved when questions are updated.</p>
             </div>
-            <div>
-              <label className="text-gray-700 " htmlFor="job_title">
-                Survey Description
-              </label>
-              <input
-                defaultValue={description}
-                id="description"
-                name="description"
-                type="text"
-                className="block w-full px-4 py-2 mt-2 text-gray-700 bg-white border border-gray-200 rounded-md  focus:border-blue-400 focus:ring-blue-300 focus:ring-opacity-40  focus:outline-none focus:ring"
-              />
-            </div>
-
-            <div className="flex flex-col gap-2 ">
-              <label className="text-gray-700">Deadline</label>
-
-              {/* Date Picker Input Field */}
-              <DatePicker
-                className="border p-2 rounded-md"
-                selected={startDate}
-                onChange={(date) => setStartDate(date)}
-              />
-            </div>
-
-            <div className="flex flex-col gap-2 ">
-              <label className="text-gray-700 " htmlFor="category">
-                Category
-              </label>
-              <select
-                defaultValue={category}
-                name="category"
-                id="category"
-                className="border p-2 rounded-md"
-              >
-                <option value="Customer Satisfaction">
-                  Customer Satisfaction
-                </option>
-                <option value="Employee Engagement">Employee Engagement</option>
-                <option value="Market Research">Market Research</option>
-                <option value="Product Feedback">Product Feedback</option>
-                <option value="Event Feedback">Event Feedback</option>
-                <option value="Health and Wellness">Health and Wellness</option>
-                <option value="Educational Feedback">
-                  Educational Feedback
-                </option>
-                <option value="Brand Awareness">Brand Awareness</option>
-                <option value="Community and Social Research">
-                  Community and Social Research
-                </option>
-                <option value="User Experience (UX)">
-                  User Experience (UX)
-                </option>
-              </select>
-            </div>
-          </div>
-
-          <div className="flex justify-end mt-6">
-            <button className="px-8 py-2.5 leading-5 text-white transition-colors duration-300 transhtmlForm bg-gray-700 rounded-md hover:bg-gray-600 focus:outline-none focus:bg-gray-600">
-              Update
+            <button
+              type="button"
+              className="button button--outline"
+              disabled={questions.length >= 10}
+              onClick={() =>
+                setQuestions((current) => [
+                  ...current,
+                  { id: crypto.randomUUID(), title: "" },
+                ])
+              }
+            >
+              + Add question
             </button>
           </div>
-        </form>
-      </section>
-    </div>
+          {questions.map((question, index) => (
+            <div className="question-builder__row" key={question.id}>
+              <label>
+                Question {index + 1}
+                <input
+                  value={question.title}
+                  maxLength={240}
+                  onChange={(event) =>
+                    setQuestions((current) =>
+                      current.map((item, itemIndex) =>
+                        itemIndex === index
+                          ? { ...item, title: event.target.value }
+                          : item
+                      )
+                    )
+                  }
+                  required
+                />
+              </label>
+              <span className="question-options">Yes <span>·</span> No</span>
+              {questions.length > 1 && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() =>
+                    setQuestions((current) =>
+                      current.filter((item) => item.id !== question.id)
+                    )
+                  }
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="form-actions">
+          <button
+            className="button button--primary"
+            disabled={updateSurvey.isPending}
+          >
+            {updateSurvey.isPending ? "Saving..." : "Save changes"}
+          </button>
+        </div>
+      </form>
+    </section>
   );
 };
 

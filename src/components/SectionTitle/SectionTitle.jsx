@@ -1,12 +1,18 @@
+import PropTypes from "prop-types";
 
+const SectionTitle = ({ heading, subHeading, align = "left" }) => (
+  <div className={`section-heading${align === "center" ? " section-heading--center" : ""}`}>
+    <div>
+      {subHeading && <p className="eyebrow">{subHeading}</p>}
+      <h2>{heading}</h2>
+    </div>
+  </div>
+);
 
-const SectionTitle = ({heading, subHeading}) => {
-    return (
-        <div className="mx-auto text-center md:w-4/12 my-8">
-            {/* <p className="text-yellow-600 mb-2">--- {subHeading} ---</p> */}
-            <h3 className="text-3xl uppercase border-y-4 py-4">{heading}</h3>
-        </div>
-    );
+SectionTitle.propTypes = {
+  heading: PropTypes.string.isRequired,
+  subHeading: PropTypes.string,
+  align: PropTypes.oneOf(["left", "center"]),
 };
 
 export default SectionTitle;

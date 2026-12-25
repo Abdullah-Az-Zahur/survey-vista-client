@@ -1,216 +1,181 @@
-import { useEffect, useState } from "react";
-
-import axios from "axios";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import LoadingSpinner from "../../components/Shared/LoadingSpinner";
 import SurveyCard from "../../components/Shared/SurveyCard/SurveyCard";
+import useSurvey from "../../hooks/useSurvey";
+
+const PAGE_SIZE = 9;
 
 const AllSurvey = () => {
-  const [itemsPerPage, setItemsPerPage] = useState(8);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [count, setCount] = useState(0);
-  const [filter, setFilter] = useState("");
-  const [sort, setSort] = useState("");
+  const [surveys, loading, refetch, error] = useSurvey();
+  const [category, setCategory] = useState("");
+  const [sort, setSort] = useState("popular");
   const [search, setSearch] = useState("");
-  const [searchText, setSearchText] = useState("");
-  const [surveys, setSurveys] = useState([]);
+  const [page, setPage] = useState(1);
 
-  useEffect(() => {
-    const getData = async () => {
-      const { data } = await axios(
-        `${
-          import.meta.env.VITE_API_URL
-        }/all-survey?page=${currentPage}&size=${itemsPerPage}&filter=${filter}&sort=${sort}&search=${search}`
+  const categories = useMemo(
+    () => [...new Set(surveys.map((survey) => survey.category).filter(Boolean))].sort(),
+    [surveys]
+  );
+
+  const filteredSurveys = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const matches = surveys.filter((survey) => {
+      const searchableText = `${survey.title || ""} ${survey.description || ""} ${survey.category || ""}`.toLowerCase();
+      return (
+        (!category || survey.category === category) &&
+        (!query || searchableText.includes(query))
       );
-      setSurveys(data);
-    };
-    getData();
-  }, [currentPage, filter, itemsPerPage, search, sort]);
-  console.log(surveys.data);
+    });
 
-  useEffect(() => {
-    const getCount = async () => {
-      const { data } = await axios(
-        `${
-          import.meta.env.VITE_API_URL
-        }/survey-count?filter=${filter}&search=${search}`
-      );
+    return matches.sort((a, b) => {
+      if (sort === "popular") {
+        const votesA = (Number(a.yes) || 0) + (Number(a.no) || 0);
+        const votesB = (Number(b.yes) || 0) + (Number(b.no) || 0);
+        return votesB - votesA;
+      }
+      const dateA = new Date(
+        sort === "deadline" ? a.deadline : a.createdAt || a.currentTime || 0
+      ).getTime();
+      const dateB = new Date(
+        sort === "deadline" ? b.deadline : b.createdAt || b.currentTime || 0
+      ).getTime();
+      return sort === "deadline" ? dateA - dateB : dateB - dateA;
+    });
+  }, [surveys, category, search, sort]);
 
-      setCount(data.count);
-    };
-    getCount();
-  }, [filter, search]);
+  const pageCount = Math.ceil(filteredSurveys.length / PAGE_SIZE);
+  const pageSurveys = filteredSurveys.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  console.log(count);
-  const numberOfPages = Math.ceil(count / itemsPerPage);
-  const pages = [...Array(numberOfPages).keys()].map((element) => element + 1);
-
-  //  handle pagination button
-  const handlePaginationButton = (value) => {
-    console.log(value);
-    setCurrentPage(value);
-  };
-  const handleReset = () => {
-    setFilter("");
-    setSort("");
-    setSearch("");
-    setSearchText("");
-  };
-
-  const handleSearch = (e) => {
-    e.preventDefault();
-
-    setSearch(searchText);
-  };
-
-  console.log(search);
-
-  return (
-    <div>
-      <div className="container px-6 py-10 mx-auto min-h-[calc(100vh-306px)] flex flex-col justify-between">
-        <div>
-          <div className="flex flex-col md:flex-row justify-center items-center gap-5 ">
-            <div>
-              <select
-                onChange={(e) => {
-                  setFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
-                value={filter}
-                name="category"
-                id="category"
-                className="border p-4 rounded-lg"
-              >
-                <option value="">Filter By Category</option>
-                <option value="Customer Satisfaction">
-                  Customer Satisfaction
-                </option>
-                <option value="Employee Engagement">Employee Engagement</option>
-                <option value="Market Research">Market Research</option>
-                <option value="Product Feedback">Product Feedback</option>
-                <option value="Event Feedback">Event Feedback</option>
-                <option value="Health and Wellness">Health and Wellness</option>
-                <option value="Educational Feedback">
-                  Educational Feedback
-                </option>
-                <option value="Brand Awareness">Brand Awareness</option>
-                <option value="Community and Social Research">
-                  Community and Social Research
-                </option>
-                <option value="User Experience (UX)">
-                  User Experience (UX)
-                </option>
-              </select>
-            </div>
-
-            <form onSubmit={handleSearch}>
-              <div className="flex p-1 overflow-hidden border rounded-lg    focus-within:ring focus-within:ring-opacity-40 focus-within:border-blue-400 focus-within:ring-blue-300">
-                <input
-                  className="px-6 py-2 text-gray-700 placeholder-gray-500 bg-white outline-none focus:placeholder-transparent"
-                  type="text"
-                  onChange={(e) => setSearchText(e.target.value)}
-                  value={searchText}
-                  name="search"
-                  placeholder="Enter Survey Title"
-                  aria-label="Enter Survey Title"
-                />
-
-                <button className="px-1 md:px-4 py-3 text-sm font-medium tracking-wider text-gray-100 uppercase transition-colors duration-300 transform bg-gray-700 rounded-md hover:bg-gray-600 focus:bg-gray-600 focus:outline-none">
-                  Search
-                </button>
-              </div>
-            </form>
-            <div>
-              <select
-                onChange={(e) => {
-                  setSort(e.target.value);
-                  setCurrentPage(1);
-                }}
-                value={sort}
-                name="sort"
-                id="sort"
-                className="border p-4 rounded-md"
-              >
-                <option value="">Sort By Deadline</option>
-                <option value="dsc">Descending Order</option>
-                <option value="asc">Ascending Order</option>
-              </select>
-            </div>
-            <button onClick={handleReset} className="btn">
-              Reset
-            </button>
-          </div>
-          <div className="grid grid-cols-1 gap-8 mt-8 xl:mt-16 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {surveys.map((survey) => (
-              <SurveyCard key={survey._id} survey={survey} />
-            ))}
-          </div>
-        </div>
-
-        {/* Pagination Section */}
-        <div className="flex justify-center mt-12">
-          {/* Previous Button */}
-          <button
-            disabled={currentPage === 1}
-            onClick={() => handlePaginationButton(currentPage - 1)}
-            className="px-4 py-2 mx-1 text-gray-700 disabled:text-gray-500 capitalize bg-gray-200 rounded-md disabled:cursor-not-allowed disabled:hover:bg-gray-200 disabled:hover:text-gray-500 hover:bg-blue-500  hover:text-white"
-          >
-            <div className="flex items-center -mx-1">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="w-6 h-6 mx-1 rtl:-scale-x-100"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M7 16l-4-4m0 0l4-4m-4 4h18"
-                />
-              </svg>
-
-              <span className="mx-1">previous</span>
-            </div>
-          </button>
-          {/* Numbers */}
-          {pages.map((btnNum) => (
-            <button
-              onClick={() => handlePaginationButton(btnNum)}
-              key={btnNum}
-              className={`hidden ${
-                currentPage === btnNum ? "bg-blue-500 text-white" : ""
-              } px-4 py-2 mx-1 transition-colors duration-300 transform  rounded-md sm:inline hover:bg-blue-500  hover:text-white`}
-            >
-              {btnNum}
-            </button>
-          ))}
-          {/* Next Button */}
-          <button
-            disabled={currentPage === numberOfPages}
-            onClick={() => handlePaginationButton(currentPage + 1)}
-            className="px-4 py-2 mx-1 text-gray-700 transition-colors duration-300 transform bg-gray-200 rounded-md hover:bg-blue-500 disabled:hover:bg-gray-200 disabled:hover:text-gray-500 hover:text-white disabled:cursor-not-allowed disabled:text-gray-500"
-          >
-            <div className="flex items-center -mx-1">
-              <span className="mx-1">Next</span>
-
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="w-6 h-6 mx-1 rtl:-scale-x-100"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M17 8l4 4m0 0l-4 4m4-4H3"
-                />
-              </svg>
-            </div>
+  if (loading) return <LoadingSpinner />;
+  if (error) {
+    return (
+      <div className="page-container surveys-page">
+        <div className="empty-state" role="alert">
+          <h1>Surveys could not be loaded.</h1>
+          <p>{error.response?.data?.message || "Check the API connection and try again."}</p>
+          <button className="button button--primary" type="button" onClick={() => refetch()}>
+            Try again
           </button>
         </div>
       </div>
+    );
+  }
+
+  return (
+    <div className="page-container surveys-page">
+      <header className="surveys-intro">
+        <p className="eyebrow">Your next question is waiting</p>
+        <h1>Explore surveys</h1>
+        <p>
+          Find a topic you care about, share your perspective, and see what the
+          community thinks.
+        </p>
+      </header>
+
+      <section className="survey-browser" aria-label="Survey browser">
+        <div className="survey-filters">
+          <label className="survey-search">
+            <span className="sr-only">Search surveys</span>
+            <input
+              type="search"
+              placeholder="Search by title, topic, or keyword"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+          <label>
+            <span className="sr-only">Filter by category</span>
+            <select
+              className="filter-control"
+              value={category}
+              onChange={(event) => {
+                setCategory(event.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All topics</option>
+              {categories.map((value) => (
+                <option value={value} key={value}>{value}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="sr-only">Sort surveys</span>
+            <select
+              className="filter-control"
+              value={sort}
+              onChange={(event) => {
+                setSort(event.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="popular">Most votes</option>
+              <option value="newest">Recently added</option>
+              <option value="deadline">Deadline soon</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="survey-results-heading">
+          <p>
+            <strong>{filteredSurveys.length}</strong>{" "}
+            {filteredSurveys.length === 1 ? "survey" : "surveys"} found
+          </p>
+          <button
+            className="text-button"
+            type="button"
+            onClick={() => {
+              setCategory("");
+              setSort("popular");
+              setSearch("");
+              setPage(1);
+            }}
+          >
+            Clear filters
+          </button>
+        </div>
+
+        {pageSurveys.length ? (
+          <div className="survey-grid">
+            {pageSurveys.map((survey) => (
+              <SurveyCard key={survey._id} survey={survey} />
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <h2>No surveys match those filters.</h2>
+            <p>Try another keyword or clear your filters.</p>
+          </div>
+        )}
+
+        {pageCount > 1 && (
+          <nav className="pagination" aria-label="Survey pages">
+            <button
+              type="button"
+              disabled={page === 1}
+              onClick={() => setPage((current) => current - 1)}
+            >
+              Previous
+            </button>
+            <span>Page {page} of {pageCount}</span>
+            <button
+              type="button"
+              disabled={page === pageCount}
+              onClick={() => setPage((current) => current + 1)}
+            >
+              Next
+            </button>
+          </nav>
+        )}
+      </section>
+
+      <p className="survey-browser-cta">
+        Want to create your own survey? <Link to="/signup">Join Survey Vista</Link>
+      </p>
     </div>
   );
 };
