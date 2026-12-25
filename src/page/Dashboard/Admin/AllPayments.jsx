@@ -1,61 +1,55 @@
-import React from "react";
-import useAxiosSecure from "../../../hooks/useAxiosSecure";
 import { useQuery } from "@tanstack/react-query";
+import { Helmet } from "react-helmet-async";
 import LoadingSpinner from "../../../components/Shared/LoadingSpinner";
-import { Helmet } from "react-helmet";
+import useAxiosSecure from "../../../hooks/useAxiosSecure";
 
 const AllPayments = () => {
   const axiosSecure = useAxiosSecure();
-  //   Fetch users Data
-  const {
-    data: payments = [],
-    isLoading,
-    refetch,
-  } = useQuery({
-    queryKey: ["users"],
+  const { data: payments = [], isLoading, isError } = useQuery({
+    queryKey: ["payments"],
     queryFn: async () => {
-      const { data } = await axiosSecure(`/payments`);
+      const { data } = await axiosSecure.get("/payments");
       return data;
     },
   });
 
-  console.log(payments);
   if (isLoading) return <LoadingSpinner />;
 
   return (
-    <div>
-      <Helmet>
-        <title>All Payments</title>
-      </Helmet>
-
-      <div className="overflow-x-auto">
-        <table className="table">
-          {/* head */}
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Email</th>
-              <th>Transaction ID</th>
-              <th>Price</th>
-              <th>date</th>
-            </tr>
-          </thead>
-          <tbody>
-            {/* row 1 */}
-            {payments.map((payment, index) => (
-              <tr key={payment._id}>
-                <td>{index + 1}</td>
-                <td>{payment?.email}</td>
-                <td>{payment?.transactionId}</td>
-                <td>{payment?.price}</td>
-                <td>{payment?.date}</td>
-              </tr>
-            ))}
-
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <section>
+      <Helmet><title>Payments | Survey Vista</title></Helmet>
+      <header className="dashboard-page-heading">
+        <p className="eyebrow">Admin workspace</p>
+        <h1>Payments</h1>
+        <p>{payments.length} confirmed transactions</p>
+      </header>
+      {isError ? (
+        <div className="empty-state" role="alert">Unable to load payment records.</div>
+      ) : payments.length ? (
+        <div className="table-scroll dashboard-card">
+          <table className="data-table">
+            <thead>
+              <tr><th>Email</th><th>Transaction</th><th>Amount</th><th>Date</th></tr>
+            </thead>
+            <tbody>
+              {payments.map((payment) => (
+                <tr key={payment._id}>
+                  <td>{payment.email}</td>
+                  <td><code>{payment.transactionId}</code></td>
+                  <td>{new Intl.NumberFormat(undefined, {
+                    style: "currency",
+                    currency: payment.currency?.toUpperCase() || "USD",
+                  }).format(payment.price)}</td>
+                  <td>{new Date(payment.date).toLocaleDateString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="empty-state">No payment records yet.</div>
+      )}
+    </section>
   );
 };
 

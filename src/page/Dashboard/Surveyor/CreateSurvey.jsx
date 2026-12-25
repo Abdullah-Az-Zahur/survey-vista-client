@@ -1,150 +1,179 @@
 import { useState } from "react";
-import useAuth from "../../../hooks/useAuth";
-import DatePicker from "react-datepicker";
-import "react-datepicker/dist/react-datepicker.css";
 import { useMutation } from "@tanstack/react-query";
-import useAxiosSecure from "../../../hooks/useAxiosSecure";
-import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
+import useAxiosSecure from "../../../hooks/useAxiosSecure";
+
+const categories = [
+  "Customer Satisfaction",
+  "Employee Engagement",
+  "Market Research",
+  "Product Feedback",
+  "Event Feedback",
+  "Health and Wellness",
+  "Educational Feedback",
+  "Brand Awareness",
+  "Community and Social Research",
+  "User Experience (UX)",
+];
+
+const dateAfterToday = () => {
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
 
 const CreateSurvey = () => {
-  const { user } = useAuth();
-  const [startDate, setStartDate] = useState(new Date());
+  const [questions, setQuestions] = useState([""]);
   const axiosSecure = useAxiosSecure();
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
 
-  const { mutateAsync } = useMutation({
-    mutationFn: async (surveyData) => {
-      const { data } = await axiosSecure.post(`/create`, surveyData);
+  const createSurvey = useMutation({
+    mutationFn: async (survey) => {
+      const { data } = await axiosSecure.post("/create", survey);
       return data;
     },
     onSuccess: () => {
-      console.log("Data Saved Successfully");
-      toast.success("Survey Added Successfully!");
+      toast.success("Your survey has been published.");
       navigate("/dashboard/my-listings");
-      setLoading(false);
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || "Unable to publish survey.");
     },
   });
 
-  const handleFormSubmit = async (e) => {
-    e.preventDefault();
-    const form = e.target;
-    const title = form.title.value;
-    const description = form.description.value;
-    const deadline = startDate;
-    const category = form.category.value;
-    const currentTime = new Date();
-    const status = "publish";
-    const yes = 0;
-    const no = 0;
+  const updateQuestion = (index, value) => {
+    setQuestions((current) =>
+      current.map((question, questionIndex) =>
+        questionIndex === index ? value : question
+      )
+    );
+  };
 
-    const surveyor = {
-      email: user?.email,
-    };
-
-    try {
-      const surveyData = {
-        title,
-        description,
-        deadline,
-        category,
-        currentTime,
-        status,
-        yes,
-        no,
-        surveyor,
-      };
-      console.log(surveyData);
-      // post request to server
-      await mutateAsync(surveyData);
-    } catch (err) {
-      console.log(err);
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const cleanQuestions = questions.map((question) => question.trim());
+    if (cleanQuestions.some((question) => !question)) {
+      toast.error("Please complete each survey question.");
+      return;
     }
+
+    createSurvey.mutate({
+      title: String(form.get("title")).trim(),
+      description: String(form.get("description")).trim(),
+      category: form.get("category"),
+      deadline: form.get("deadline"),
+      questions: cleanQuestions.map((title, index) => ({
+        id: String(index + 1),
+        title,
+      })),
+    });
   };
 
   return (
-    <div className="flex justify-center items-center min-h-[calc(100vh-306px)] my-12">
-      <section className=" p-2 md:p-6 mx-auto bg-white rounded-md shadow-md ">
-        <h2 className="text-lg font-semibold text-gray-700 capitalize ">
-          Create Survey
-        </h2>
-
-        <form onSubmit={handleFormSubmit}>
-          <div className="grid grid-cols-1 gap-6 mt-4 sm:grid-cols-2">
+    <section className="dashboard-form-page">
+      <header className="dashboard-page-heading">
+        <p className="eyebrow">Surveyor workspace</p>
+        <h1>Create a survey</h1>
+        <p>Write a clear prompt and invite the community to share a response.</p>
+      </header>
+      <form className="dashboard-card page-form survey-builder" onSubmit={handleSubmit}>
+        <label>
+          Survey title
+          <input
+            name="title"
+            minLength={5}
+            maxLength={120}
+            placeholder="What would you like to learn?"
+            required
+          />
+        </label>
+        <label>
+          Description
+          <textarea
+            name="description"
+            minLength={10}
+            maxLength={1000}
+            placeholder="Add a little context so participants understand the topic."
+            required
+          />
+        </label>
+        <div className="survey-builder__fields">
+          <label>
+            Category
+            <select name="category" required defaultValue="">
+              <option value="" disabled>Select a topic</option>
+              {categories.map((category) => (
+                <option value={category} key={category}>{category}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Deadline
+            <input
+              name="deadline"
+              type="date"
+              min={dateAfterToday()}
+              defaultValue={dateAfterToday()}
+              required
+            />
+          </label>
+        </div>
+        <div className="question-builder">
+          <div className="question-builder__heading">
             <div>
-              <label className="text-gray-700 " htmlFor="job_title">
-                Survey Title
-              </label>
-              <input
-                id="title"
-                name="title"
-                type="text"
-                className="block w-full px-4 py-2 mt-2 text-gray-700 bg-white border border-gray-200 rounded-md  focus:border-blue-400 focus:ring-blue-300 focus:ring-opacity-40  focus:outline-none focus:ring"
-              />
+              <h2>Questions</h2>
+              <p>Each question has Yes / No response options.</p>
             </div>
-            <div>
-              <label className="text-gray-700 " htmlFor="job_title">
-                Survey Description
-              </label>
-              <input
-                id="description"
-                name="description"
-                type="text"
-                className="block w-full px-4 py-2 mt-2 text-gray-700 bg-white border border-gray-200 rounded-md  focus:border-blue-400 focus:ring-blue-300 focus:ring-opacity-40  focus:outline-none focus:ring"
-              />
-            </div>
-
-            <div className="flex flex-col gap-2 ">
-              <label className="text-gray-700">Deadline</label>
-
-              {/* Date Picker Input Field */}
-              <DatePicker
-                className="border p-2 rounded-md"
-                selected={startDate}
-                onChange={(date) => setStartDate(date)}
-              />
-            </div>
-
-            <div className="flex flex-col gap-2 ">
-              <label className="text-gray-700 " htmlFor="category">
-                Category
-              </label>
-              <select
-                name="category"
-                id="category"
-                className="border p-2 rounded-md"
-              >
-                <option value="Customer Satisfaction">
-                  Customer Satisfaction
-                </option>
-                <option value="Employee Engagement">Employee Engagement</option>
-                <option value="Market Research">Market Research</option>
-                <option value="Product Feedback">Product Feedback</option>
-                <option value="Event Feedback">Event Feedback</option>
-                <option value="Health and Wellness">Health and Wellness</option>
-                <option value="Educational Feedback">
-                  Educational Feedback
-                </option>
-                <option value="Brand Awareness">Brand Awareness</option>
-                <option value="Community and Social Research">
-                  Community and Social Research
-                </option>
-                <option value="User Experience (UX)">
-                  User Experience (UX)
-                </option>
-              </select>
-            </div>
-          </div>
-
-          <div className="flex justify-end mt-6">
-            <button className="px-8 py-2.5 leading-5 text-white transition-colors duration-300 transhtmlForm bg-gray-700 rounded-md hover:bg-gray-600 focus:outline-none focus:bg-gray-600">
-              Publish
+            <button
+              type="button"
+              className="button button--outline"
+              disabled={questions.length >= 10}
+              onClick={() => setQuestions((current) => [...current, ""])}
+            >
+              + Add question
             </button>
           </div>
-        </form>
-      </section>
-    </div>
+          {questions.map((question, index) => (
+            <div className="question-builder__row" key={index}>
+              <label>
+                Question {index + 1}
+                <input
+                  value={question}
+                  maxLength={240}
+                  onChange={(event) => updateQuestion(index, event.target.value)}
+                  placeholder="Write a question participants can answer Yes or No"
+                  required
+                />
+              </label>
+              <span className="question-options">Yes <span>·</span> No</span>
+              {questions.length > 1 && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() =>
+                    setQuestions((current) =>
+                      current.filter((_, questionIndex) => questionIndex !== index)
+                    )
+                  }
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="form-actions">
+          <button
+            className="button button--primary"
+            disabled={createSurvey.isPending}
+          >
+            {createSurvey.isPending ? "Publishing..." : "Publish survey"}
+          </button>
+        </div>
+      </form>
+    </section>
   );
 };
 

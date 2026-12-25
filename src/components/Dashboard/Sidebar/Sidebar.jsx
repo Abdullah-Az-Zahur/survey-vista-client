@@ -1,114 +1,103 @@
-import { useState } from "react";
 import { GrLogout } from "react-icons/gr";
-import { FcSettings } from "react-icons/fc";
-import { BsFillHouseAddFill, BsFingerprint } from "react-icons/bs";
-import { GrUserAdmin } from "react-icons/gr";
-import { AiOutlineBars } from "react-icons/ai";
-import { BsGraphUp } from "react-icons/bs";
-import { NavLink } from "react-router-dom";
-import { Link } from "react-router-dom";
-import { MdHomeWork } from "react-icons/md";
+import { Link, useNavigate } from "react-router-dom";
+import PropTypes from "prop-types";
+import toast from "react-hot-toast";
+import { FaRegCommentDots, FaUserPlus } from "react-icons/fa";
 import useAuth from "../../../hooks/useAuth";
 import useRole from "../../../hooks/useRole";
-import MenuItem from "./Menu/MenuItem";
-import SurveyorMenu from "./Menu/SurveyorMenu";
+import useAxiosSecure from "../../../hooks/useAxiosSecure";
 import AdminMenu from "./Menu/AdminMenu";
+import SurveyorMenu from "./Menu/SurveyorMenu";
 import UserMenu from "./Menu/UserMenu";
+import MenuItem from "./Menu/MenuItem";
 
-const Sidebar = () => {
-  const { logOut } = useAuth();
-  const [isActive, setActive] = useState(false);
-  const [role, isLoading] = useRole();
-  // console.log(role, isLoading);
+const Sidebar = ({ isOpen, onClose }) => {
+  const { logOut, refreshUser, user } = useAuth();
+  const [role] = useRole();
+  const axiosSecure = useAxiosSecure();
+  const navigate = useNavigate();
 
-  // Sidebar Responsive Handler
-  const handleToggle = () => {
-    setActive(!isActive);
+  const handleLogout = () => {
+    logOut();
+    toast.success("You have been signed out.");
+    navigate("/", { replace: true });
   };
-  return (
-    <>
-      {/* Small Screen Navbar */}
-      <div className="bg-gray-100 text-gray-800 flex justify-between md:hidden">
-        <div>
-          <div className="block cursor-pointer p-4 font-bold">
-            <Link to="/">
-              {/* <img
-                // className='hidden md:block'
-                src='https://i.ibb.co/4ZXzmq5/logo.png'
-                alt='logo'
-                width='100'
-                height='100'
-              /> */}
-              <h2>Survey Vista</h2>
-            </Link>
-          </div>
-        </div>
 
-        <button
-          onClick={handleToggle}
-          className="mobile-menu-button p-4 focus:outline-none focus:bg-gray-200"
-        >
-          <AiOutlineBars className="h-5 w-5" />
+  const requestSurveyorAccess = async () => {
+    try {
+      await axiosSecure.put("/user", { status: "Requested" });
+      await refreshUser();
+      toast.success("Your surveyor access request has been sent.");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Unable to send request.");
+    }
+  };
+
+  return (
+    <aside
+      className={`dashboard-sidebar${isOpen ? " dashboard-sidebar--open" : ""}`}
+      aria-label="Dashboard navigation"
+    >
+      <div>
+        <Link to="/" className="brand-lockup" onClick={onClose}>
+          <span className="brand-mark">S</span>
+          <span>Survey Vista</span>
+        </Link>
+        <div className="dashboard-user">
+          <span className="dashboard-user__avatar">
+            {(user?.displayName || user?.email || "S").charAt(0).toUpperCase()}
+          </span>
+          <span>
+            <strong>{user?.displayName || "Welcome"}</strong>
+            <small>{role || "Member"}</small>
+          </span>
+        </div>
+        <nav className="dashboard-menu">
+          {role === "admin" ? (
+            <AdminMenu onNavigate={onClose} />
+          ) : role === "surveyor" ? (
+            <SurveyorMenu onNavigate={onClose} />
+          ) : (
+            <UserMenu onNavigate={onClose} />
+          )}
+          {role === "pro-user" && (
+            <MenuItem
+              icon={FaRegCommentDots}
+              label="My comments"
+              address="comments"
+              onClick={onClose}
+            />
+          )}
+        </nav>
+      </div>
+      <div className="dashboard-sidebar-bottom">
+        {role === "user" && (
+          <button
+            type="button"
+            onClick={requestSurveyorAccess}
+            disabled={user?.status === "Requested"}
+          >
+            <FaUserPlus aria-hidden="true" />
+            <span>{user?.status === "Requested" ? "Surveyor request pending" : "Request surveyor access"}</span>
+          </button>
+        )}
+        <MenuItem
+          label="Profile settings"
+          address="profile"
+          onClick={onClose}
+        />
+        <button type="button" onClick={handleLogout}>
+          <GrLogout aria-hidden="true" />
+          <span>Sign out</span>
         </button>
       </div>
-
-      {/* Sidebar */}
-      <div
-        className={`z-10 md:fixed flex flex-col justify-between overflow-x-hidden bg-gray-100 w-64 space-y-6 px-2 py-4 absolute inset-y-0 left-0 transform ${
-          isActive && "-translate-x-full"
-        }  md:translate-x-0  transition duration-200 ease-in-out`}
-      >
-        <div>
-          <div>
-            <div className="w-full hidden md:flex px-4 py-2 shadow-lg rounded-lg justify-center items-center bg-rose-100 mx-auto">
-              <Link to="/">
-                {/* <img
-                // className='hidden md:block'
-                src='https://i.ibb.co/4ZXzmq5/logo.png'
-                alt='logo'
-                width='100'
-                height='100'
-              /> */}
-                <h2>Survey Vista</h2>
-              </Link>
-            </div>
-          </div>
-
-          {/* Nav Items */}
-          <div className="flex flex-col justify-between flex-1 mt-6">
-            {/* Conditional toggle button here.. */}
-
-            {/*  Menu Items */}
-            <nav>
-              {role === "admin" && <AdminMenu></AdminMenu>}
-              {role === "surveyor" && <SurveyorMenu></SurveyorMenu> }
-              {role === "user" && <UserMenu></UserMenu> }
-            </nav>
-          </div>
-        </div>
-
-        <div>
-          <hr />
-
-          {/* Profile Menu */}
-          <MenuItem
-            label="Profile"
-            address="profile"
-            icon={FcSettings}
-          ></MenuItem>
-
-          <button
-            onClick={logOut}
-            className="flex w-full items-center px-4 py-2 mt-5 text-gray-600 hover:bg-gray-300   hover:text-gray-700 transition-colors duration-300 transform"
-          >
-            <GrLogout className="w-5 h-5" />
-
-            <span className="mx-4 font-medium">Logout</span>
-          </button>
-        </div>
-      </div>
-    </>
+    </aside>
   );
 };
 
 export default Sidebar;
+
+Sidebar.propTypes = {
+  isOpen: PropTypes.bool,
+  onClose: PropTypes.func,
+};

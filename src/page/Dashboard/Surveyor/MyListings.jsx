@@ -1,110 +1,108 @@
-import React from "react";
-import { Helmet } from "react-helmet";
-import useAxiosSecure from "../../../hooks/useAxiosSecure";
-import { useQuery } from "@tanstack/react-query";
-import useAuth from "../../../hooks/useAuth";
-import LoadingSpinner from "../../../components/Shared/LoadingSpinner";
-import SurveyDataRow from "../../../components/TableRows/SurveyDataRow";
-import Swal from "sweetalert2";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import toast from "react-hot-toast";
+import Swal from "sweetalert2";
+import LoadingSpinner from "../../../components/Shared/LoadingSpinner";
+import useAuth from "../../../hooks/useAuth";
+import useAxiosSecure from "../../../hooks/useAxiosSecure";
 
 const MyListings = () => {
   const { user } = useAuth();
   const axiosSecure = useAxiosSecure();
-  const {
-    data: surveys = [],
-    isLoading,
-    refetch,
-  } = useQuery({
+  const queryClient = useQueryClient();
+  const { data: surveys = [], isLoading } = useQuery({
     queryKey: ["my-listings", user?.email],
+    enabled: Boolean(user?.email),
     queryFn: async () => {
-      const res = await axiosSecure.get(`/my-listings/${user?.email}`);
-      return res.data;
+      const { data } = await axiosSecure.get(`/my-listings/${user.email}`);
+      return data;
     },
   });
 
-  const handleDelete = (survey) => {
-    Swal.fire({
-      title: "Are you sure?",
-      text: "You won't be able to revert this!",
+  const deleteSurvey = useMutation({
+    mutationFn: async (id) => {
+      await axiosSecure.delete(`/my-listings/${id}`);
+    },
+    onSuccess: async () => {
+      toast.success("Survey deleted.");
+      await queryClient.invalidateQueries({ queryKey: ["my-listings", user?.email] });
+      await queryClient.invalidateQueries({ queryKey: ["surveys"] });
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || "Unable to delete survey.");
+    },
+  });
+
+  const handleDelete = async (survey) => {
+    const { isConfirmed } = await Swal.fire({
+      title: "Delete this survey?",
+      text: "This action cannot be undone.",
       icon: "warning",
       showCancelButton: true,
-      confirmButtonColor: "#3085d6",
-      cancelButtonColor: "#d33",
-      confirmButtonText: "Yes, delete it!",
-    }).then(async (result) => {
-      if (result.isConfirmed) {
-        const res = await axiosSecure.delete(`/my-listings/${survey._id}`);
-        // console.log(res.data);
-        if (res.data.deletedCount > 0) {
-          // refetch to update the ui
-          refetch();
-          Swal.fire({
-            position: "top-end",
-            icon: "success",
-            title: `${survey.title} has been deleted`,
-            showConfirmButton: false,
-            timer: 1500,
-          });
-        }
-      }
+      confirmButtonText: "Delete survey",
+      confirmButtonColor: "#b54747",
     });
+    if (isConfirmed) deleteSurvey.mutate(survey._id);
   };
-
-  console.log(surveys);
 
   if (isLoading) return <LoadingSpinner />;
 
   return (
-    <>
-      <Helmet>
-        <title>My Listings</title>
-      </Helmet>
-
-      <div className="overflow-x-auto">
-        <table className="table">
-          {/* head */}
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Title</th>
-              <th>Category</th>
-              <th>Details</th>
-              <th>Delete</th>
-              <th>Update</th>
-            </tr>
-          </thead>
-          <tbody>
-            {/* row 1 */}
-            {surveys.map((survey, index) => (
-              <tr key={survey._id}>
-                <td>{index + 1}</td>
-                <td>{survey?.title}</td>
-                <td>{survey?.category}</td>
-                <th>
-                  <Link to={`/survey/${survey._id}`}>
-                    <button className="btn btn-ghost btn-xs">details</button>
-                  </Link>
-                </th>
-                <th>
-                  <button
-                    onClick={() => handleDelete(survey)}
-                    className="btn btn-ghost btn-xs"
-                  >
-                    Delete
-                  </button>
-                </th>
-                <th>
-                  <Link to={`/dashboard/update-survey/${survey._id}`}>
-                    <button className="btn btn-ghost btn-xs">Update</button>
-                  </Link>
-                </th>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+    <section>
+      <header className="dashboard-page-heading dashboard-heading-row">
+        <div>
+          <p className="eyebrow">Surveyor workspace</p>
+          <h1>My surveys</h1>
+          <p>Manage your published surveys and review their responses.</p>
+        </div>
+        <Link to="/dashboard/create-survey" className="button button--primary">
+          + Create survey
+        </Link>
+      </header>
+      {surveys.length ? (
+        <div className="table-scroll dashboard-card">
+          <table className="data-table">
+            <thead>
+              <tr><th>Survey</th><th>Category</th><th>Responses</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              {surveys.map((survey) => (
+                <tr key={survey._id}>
+                  <td>
+                    <strong>{survey.title}</strong>
+                    <small>{survey.description}</small>
+                  </td>
+                  <td>{survey.category}</td>
+                  <td>{(Number(survey.yes) || 0) + (Number(survey.no) || 0)}</td>
+                  <td><span className={`status-pill status-pill--${survey.status === "unpublish" ? "paused" : "active"}`}>{survey.status === "unpublish" ? "Unpublished" : "Published"}</span></td>
+                  <td>
+                    <div className="table-actions">
+                      <Link to={`/dashboard/surveyor/surveys/${survey._id}`}>Responses</Link>
+                      <Link to={`/dashboard/update-survey/${survey._id}`}>Edit</Link>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(survey)}
+                        disabled={deleteSurvey.isPending}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="empty-state">
+          <h2>Your first survey starts here.</h2>
+          <p>Create a survey and invite the community to respond.</p>
+          <Link to="/dashboard/create-survey" className="button button--primary">
+            Create a survey
+          </Link>
+        </div>
+      )}
+    </section>
   );
 };
 

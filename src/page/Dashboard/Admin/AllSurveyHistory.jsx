@@ -1,67 +1,58 @@
-import React from "react";
-import useAuth from "../../../hooks/useAuth";
-import useAxiosSecure from "../../../hooks/useAxiosSecure";
 import { useQuery } from "@tanstack/react-query";
-import { Helmet } from "react-helmet";
+import { Helmet } from "react-helmet-async";
+import LoadingSpinner from "../../../components/Shared/LoadingSpinner";
+import useAxiosSecure from "../../../hooks/useAxiosSecure";
 
 const AllSurveyHistory = () => {
-  const { user } = useAuth();
   const axiosSecure = useAxiosSecure();
-  const {
-    data: surveys = [],
-    isLoading,
-    refetch,
-  } = useQuery({
-    queryKey: ["my-listings", user?.email],
+  const { data: responses = [], isLoading, isError } = useQuery({
+    queryKey: ["admin-survey-responses"],
     queryFn: async () => {
-      const res = await axiosSecure.get(`/all-survey-result`);
-      return res.data;
+      const { data } = await axiosSecure.get("/all-survey-result");
+      return data;
     },
   });
 
-  return (
-    <div>
-      <div>
-        <Helmet>
-          <title>My Listings</title>
-        </Helmet>
+  if (isLoading) return <LoadingSpinner />;
 
-        <div className="overflow-x-auto">
-          <table className="table">
-            {/* head */}
+  return (
+    <section>
+      <Helmet><title>Survey responses | Survey Vista</title></Helmet>
+      <header className="dashboard-page-heading">
+        <p className="eyebrow">Admin workspace</p>
+        <h1>All survey responses</h1>
+        <p>{responses.length} community responses</p>
+      </header>
+      {isError ? (
+        <div className="empty-state" role="alert">Unable to load survey responses.</div>
+      ) : responses.length ? (
+        <div className="table-scroll dashboard-card">
+          <table className="data-table">
             <thead>
-              <tr>
-                <th>#</th>
-                <th>Title</th>
-                <th>Category</th>
-                <th>Email</th>
-                <th>Opinion</th>
-              </tr>
+              <tr><th>Survey</th><th>Category</th><th>Email</th><th>Answers</th><th>Comment</th><th>Date</th></tr>
             </thead>
             <tbody>
-              {/* row 1 */}
-              {surveys.map((survey, index) => (
-                <tr key={survey._id}>
-                  <td>{index + 1}</td>
-                  <td>{survey?.title}</td>
-                  <td>{survey?.category}</td>
-                  <td>{survey?.userEmail}</td>
-                  <td>{survey?.selectedValue}</td>
+              {responses.map((response) => (
+                <tr key={response._id}>
+                  <td><strong>{response.title}</strong></td>
+                  <td>{response.category || "—"}</td>
+                  <td>{response.userEmail}</td>
+                  <td>
+                    {response.answers?.length
+                      ? response.answers.map((answer) => `${answer.question}: ${answer.selectedValue}`).join("; ")
+                      : response.selectedValue}
+                  </td>
+                  <td>{response.comment || "—"}</td>
+                  <td>{new Date(response.createdAt).toLocaleDateString()}</td>
                 </tr>
               ))}
-
-              {/* {surveys.map((survey) => (
-              <SurveyDataRow
-                key={survey._id}
-                survey={survey}
-                refetch={refetch}
-              ></SurveyDataRow>
-            ))} */}
             </tbody>
           </table>
         </div>
-      </div>
-    </div>
+      ) : (
+        <div className="empty-state">No survey responses are available yet.</div>
+      )}
+    </section>
   );
 };
 

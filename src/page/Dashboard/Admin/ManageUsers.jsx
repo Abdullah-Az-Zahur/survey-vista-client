@@ -1,83 +1,80 @@
-
-import { Helmet } from "react-helmet";
-import useAxiosSecure from "../../../hooks/useAxiosSecure";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Helmet } from "react-helmet-async";
 import LoadingSpinner from "../../../components/Shared/LoadingSpinner";
 import UserDataRow from "../../../components/Dashboard/TableRows/UserDataRow";
+import useAxiosSecure from "../../../hooks/useAxiosSecure";
 
 const ManageUsers = () => {
   const axiosSecure = useAxiosSecure();
-  //   Fetch users Data
+  const [roleFilter, setRoleFilter] = useState("");
   const {
     data: users = [],
     isLoading,
+    isError,
+    error,
     refetch,
   } = useQuery({
     queryKey: ["users"],
     queryFn: async () => {
-      const { data } = await axiosSecure(`/users`);
+      const { data } = await axiosSecure.get("/users");
       return data;
     },
   });
 
-  console.log(users);
+  const filteredUsers = useMemo(
+    () => users.filter((user) => !roleFilter || user.role === roleFilter),
+    [users, roleFilter]
+  );
+
   if (isLoading) return <LoadingSpinner />;
 
   return (
-    <div>
-      <div className="container mx-auto px-4 sm:px-8">
-        <Helmet>
-          <title>Manage Users</title>
-        </Helmet>
-        <div className="py-8">
-          <div className="-mx-4 sm:-mx-8 px-4 sm:px-8 py-4 overflow-x-auto">
-            <div className="inline-block min-w-full shadow rounded-lg overflow-hidden">
-              <table className="min-w-full leading-normal">
-                <thead>
-                  <tr>
-                    <th
-                      scope="col"
-                      className="px-5 py-3 bg-white  border-b border-gray-200 text-gray-800  text-left text-sm uppercase font-normal"
-                    >
-                      Email
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-5 py-3 bg-white  border-b border-gray-200 text-gray-800  text-left text-sm uppercase font-normal"
-                    >
-                      Role
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-5 py-3 bg-white  border-b border-gray-200 text-gray-800  text-left text-sm uppercase font-normal"
-                    >
-                      Status
-                    </th>
-
-                    <th
-                      scope="col"
-                      className="px-5 py-3 bg-white  border-b border-gray-200 text-gray-800  text-left text-sm uppercase font-normal"
-                    >
-                      Action
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>{/* User data table row */}</tbody>
-                {
-                    users.map(user => (
-                        <UserDataRow
-                        key={user?._id}
-                        user={user}
-                        refetch={refetch}
-                        ></UserDataRow>
-                    ))
-                }
-              </table>
-            </div>
-          </div>
+    <section>
+      <Helmet><title>Manage users | Survey Vista</title></Helmet>
+      <header className="dashboard-page-heading dashboard-heading-row">
+        <div>
+          <p className="eyebrow">Admin workspace</p>
+          <h1>Manage users</h1>
+          <p>{users.length} registered accounts</p>
         </div>
-      </div>
-    </div>
+        <label className="role-filter">
+          <span>Filter by role</span>
+          <select
+            className="filter-control"
+            value={roleFilter}
+            onChange={(event) => setRoleFilter(event.target.value)}
+          >
+            <option value="">All roles</option>
+            <option value="user">User</option>
+            <option value="surveyor">Surveyor</option>
+            <option value="pro-user">Pro user</option>
+            <option value="admin">Admin</option>
+          </select>
+        </label>
+      </header>
+
+      {isError ? (
+        <div className="empty-state" role="alert">
+          {error.response?.data?.message || "Unable to load users."}
+        </div>
+      ) : filteredUsers.length ? (
+        <div className="table-scroll dashboard-card">
+          <table className="data-table">
+            <thead>
+              <tr><th>Account</th><th>Role</th><th>Status</th><th>Manage</th></tr>
+            </thead>
+            <tbody>
+              {filteredUsers.map((user) => (
+                <UserDataRow key={user._id} user={user} refetch={refetch} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="empty-state">No users match the selected role.</div>
+      )}
+    </section>
   );
 };
 

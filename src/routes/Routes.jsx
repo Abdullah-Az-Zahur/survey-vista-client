@@ -16,11 +16,17 @@ import Profile from "../page/Dashboard/Common/Profile";
 import ManageUsers from "../page/Dashboard/Admin/ManageUsers";
 import AdminRoute from "./AdminRoute";
 import SurveyorRoute from "./SurveyorRoute";
+import SurveyResponses from "../page/Dashboard/Surveyor/SurveyResponses";
+import SurveyFeedbacks from "../page/Dashboard/Surveyor/SurveyFeedbacks";
 import SurveyHistory from "../page/Dashboard/Common/SurveyHistory";
 import Payment from "../page/Dashboard/Payment/Payment";
 import SurveysStatus from "../page/Dashboard/Admin/SurveysStatus";
 import AllPayments from "../page/Dashboard/Admin/AllPayments";
 import AllSurveyHistory from "../page/Dashboard/Admin/AllSurveyHistory";
+import Pricing from "../page/Pricing/Pricing";
+import MyReports from "../page/Dashboard/User/MyReports";
+import MyComments from "../page/Dashboard/User/MyComments";
+import ProRoute from "./ProRoute";
 
 export const router = createBrowserRouter([
   {
@@ -38,11 +44,11 @@ export const router = createBrowserRouter([
       },
       {
         path: "/survey/:id",
-        element: (
-          <PrivateRoute>
-            <SurveyDetails></SurveyDetails>
-          </PrivateRoute>
-        ),
+        element: <SurveyDetails />,
+      },
+      {
+        path: "/pricing",
+        element: <Pricing />,
       },
       {
         path: "payment",
@@ -59,8 +65,8 @@ export const router = createBrowserRouter([
     element: <Login></Login>,
   },
   {
-    path: "/signUp",
-    element: <SignUp></SignUp>,
+    path: "/signup",
+    element: <SignUp />,
   },
 
   // Dashboard Routes
@@ -146,6 +152,26 @@ export const router = createBrowserRouter([
         ),
       },
       {
+        path: "surveyor/surveys/:id",
+        element: (
+          <PrivateRoute>
+            <SurveyorRoute>
+              <SurveyResponses />
+            </SurveyorRoute>
+          </PrivateRoute>
+        ),
+      },
+      {
+        path: "feedbacks",
+        element: (
+          <PrivateRoute>
+            <SurveyorRoute>
+              <SurveyFeedbacks />
+            </SurveyorRoute>
+          </PrivateRoute>
+        ),
+      },
+      {
         path: "update-survey/:id",
         element: (
           <PrivateRoute>
@@ -154,12 +180,7 @@ export const router = createBrowserRouter([
             </SurveyorRoute>
           </PrivateRoute>
         ),
-        loader: ({ params }) =>
-          fetch(`${import.meta.env.VITE_API_URL}/survey/${params.id}`),
       },
-
-      // user route
-      {},
 
       // common routes
       {
@@ -175,6 +196,24 @@ export const router = createBrowserRouter([
         element: (
           <PrivateRoute>
             <SurveyHistory></SurveyHistory>
+          </PrivateRoute>
+        ),
+      },
+      {
+        path: "my-reports",
+        element: (
+          <PrivateRoute>
+            <MyReports />
+          </PrivateRoute>
+        ),
+      },
+      {
+        path: "comments",
+        element: (
+          <PrivateRoute>
+            <ProRoute>
+              <MyComments />
+            </ProRoute>
           </PrivateRoute>
         ),
       },

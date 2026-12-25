@@ -21,9 +21,8 @@ const UserDataRow = ({ user, refetch }) => {
       )
       return data
     },
-    onSuccess: data => {
+    onSuccess: () => {
       refetch()
-      console.log(data)
       toast.success('User role updated successfully!')
       setIsOpen(false)
     },
@@ -44,42 +43,28 @@ const UserDataRow = ({ user, refetch }) => {
     try {
       await mutateAsync(userRole)
     } catch (err) {
-      console.log(err)
-      toast.error(err.message)
+      toast.error(err.response?.data?.message || err.message)
     }
   }
   return (
     <tr>
-      <td className='px-5 py-5 border-b border-gray-200 bg-white text-sm'>
-        <p className='text-gray-900 whitespace-no-wrap'>{user?.email}</p>
+      <td>
+        <strong>{user?.displayName || user?.name || 'Survey Vista member'}</strong>
+        <small>{user?.email}</small>
       </td>
-      <td className='px-5 py-5 border-b border-gray-200 bg-white text-sm'>
-        <p className='text-gray-900 whitespace-no-wrap'>{user?.role}</p>
+      <td>
+        <span className='status-pill status-pill--active'>{user?.role}</span>
       </td>
-      <td className='px-5 py-5 border-b border-gray-200 bg-white text-sm'>
-        {user?.status ? (
-          <p
-            className={`${
-              user.status === 'Verified' ? 'text-green-500' : 'text-yellow-500'
-            } whitespace-no-wrap`}
-          >
-            {user.status}
-          </p>
-        ) : (
-          <p className='text-red-500 whitespace-no-wrap'>Unavailable</p>
-        )}
+      <td>
+        {user?.status || 'Verified'}
       </td>
-
-      <td className='px-5 py-5 border-b border-gray-200 bg-white text-sm'>
+      <td>
         <button
           onClick={() => setIsOpen(true)}
-          className='relative cursor-pointer inline-block px-3 py-1 font-semibold text-green-900 leading-tight'
+          className='button button--outline button--compact'
+          disabled={loggedInUser.email === user.email}
         >
-          <span
-            aria-hidden='true'
-            className='absolute inset-0 bg-green-200 opacity-50 rounded-full'
-          ></span>
-          <span className='relative'>Update Role</span>
+          Update role
         </button>
         {/* Update User Modal */}
         <UpdateUserModal

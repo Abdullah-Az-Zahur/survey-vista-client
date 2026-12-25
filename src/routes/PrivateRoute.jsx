@@ -9,11 +9,11 @@ const PrivateRoute = ({ children }) => {
 
   if (loading) return <LoadingSpinner />
   if (user) return children
-  return <Navigate to='/login' state={location.pathname} replace='true' />
+  return <Navigate to='/login' state={{ from: location }} replace />
 }
 
 PrivateRoute.propTypes = {
-  children: PropTypes.element,
+  children: PropTypes.node.isRequired,
 }
 
 export default PrivateRoute

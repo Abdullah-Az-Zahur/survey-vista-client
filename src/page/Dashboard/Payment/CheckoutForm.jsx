@@ -1,162 +1,126 @@
+import PropTypes from "prop-types";
 import { CardElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import useAxiosSecure from "../../../hooks/useAxiosSecure";
 import useAuth from "../../../hooks/useAuth";
-import { useNavigate } from "react-router-dom";
-import Swal from "sweetalert2";
 
 const CheckoutForm = ({ type }) => {
   const [error, setError] = useState("");
   const [clientSecret, setClientSecret] = useState("");
-  const [transactionId, setTransactionId] = useState("");
+  const [loading, setLoading] = useState(true);
   const stripe = useStripe();
   const elements = useElements();
   const axiosSecure = useAxiosSecure();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  const totalPrice = 10;
-
   useEffect(() => {
-    if (totalPrice > 0) {
-      axiosSecure
-        .post("/create-payment-intent", { price: totalPrice })
-        .then((res) => {
-          console.log(res.data.clientSecret);
-          setClientSecret(res.data.clientSecret);
-        });
-    }
-  }, [axiosSecure, totalPrice]);
+    let active = true;
+    axiosSecure
+      .post("/create-payment-intent", { membership: type })
+      .then(({ data }) => {
+        if (active) setClientSecret(data.clientSecret);
+      })
+      .catch((requestError) => {
+        if (active) {
+          setError(
+            requestError.response?.data?.message || "Unable to start payment."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [axiosSecure, type]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-
-    if (!stripe || !elements) {
-      return;
-    }
+    if (!stripe || !elements || !clientSecret) return;
 
     const card = elements.getElement(CardElement);
+    if (!card) return;
 
-    if (card === null) {
-      return;
-    }
-
-    const { error, paymentMethod } = await stripe.createPaymentMethod({
-      type: "card",
-      card,
-    });
-
-    if (error) {
-      console.log("payment error", error);
-      setError(error.message);
-    } else {
-      console.log("payment method", paymentMethod);
-      setError("");
-    }
-
-    // confirm payment
-    const { paymentIntent, error: confirmError } =
-      await stripe.confirmCardPayment(clientSecret, {
-        payment_method: {
-          card: card,
-          billing_details: {
-            email: user?.email || "anonymous",
-            name: user?.displayName || "anonymous",
+    setLoading(true);
+    setError("");
+    try {
+      const { paymentIntent, error: paymentError } =
+        await stripe.confirmCardPayment(clientSecret, {
+          payment_method: {
+            card,
+            billing_details: {
+              email: user.email,
+              name: user.displayName || user.email,
+            },
           },
-        },
-      });
+        });
 
-    if (confirmError) {
-      console.log("confirm error");
-    } else {
-      console.log("payment intent", paymentIntent);
-      if (paymentIntent.status === "succeeded") {
-        console.log("transaction id", paymentIntent.id);
-        setTransactionId(paymentIntent.id);
-
-        // now save the payment in the database
-
-        if (type === "pro") {
-          // Save the payment and update the user's role to PRO
-          const payment = {
-            email: user.email,
-            price: totalPrice,
-            pro: "yes",
-            transactionId: paymentIntent.id,
-            date: new Date(),
-          };
-
-          const res = await axiosSecure.post("/payments", payment);
-          console.log("payment saved", res.data);
-          // refetch();
-          if (res.data?.paymentResult?.insertedId) {
-            const res = await axiosSecure.patch(
-              `/users/${user?.email}`,
-              payment
-            );
-            console.log(res);
-            Swal.fire({
-              position: "top-end",
-              icon: "success",
-              title: "You are PRO now",
-              showConfirmButton: false,
-              timer: 1500,
-            });
-            navigate("/dashboard");
-          }
-        } else if (type === "surveyor") {
-          // Update the user's role to Surveyor
-          const res = await axiosSecure.patch(`/users/update/${user?.email}`, {
-            role: "surveyor",
-          });
-          console.log("role updated", res.data);
-
-          if (res.data?.result?.modifiedCount > 0) {
-            Swal.fire({
-              position: "top-end",
-              icon: "success",
-              title: "You are now a Surveyor",
-              showConfirmButton: false,
-              timer: 1500,
-            });
-            navigate("/dashboard");
-          }
-        }
+      if (paymentError) {
+        setError(paymentError.message || "The payment could not be completed.");
+        return;
       }
+      if (paymentIntent?.status !== "succeeded") {
+        setError("The payment has not been completed.");
+        return;
+      }
+
+      await axiosSecure.post("/payments", {
+        paymentIntentId: paymentIntent.id,
+      });
+      await refreshUser();
+      await queryClient.invalidateQueries({ queryKey: ["role", user.email] });
+      toast.success("Your Pro membership is active.");
+      navigate("/dashboard", { replace: true });
+    } catch (requestError) {
+      setError(
+        requestError.response?.data?.message || "Unable to confirm payment."
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit}>
-      <CardElement
-        options={{
-          style: {
-            base: {
-              fontSize: "16px",
-              color: "#424770",
-              "::placeholder": {
-                color: "#aab7c4",
+    <form onSubmit={handleSubmit} className="checkout-form">
+      <label className="checkout-card-label">Card details</label>
+      <div className="checkout-card-element">
+        <CardElement
+          options={{
+            style: {
+              base: {
+                fontSize: "16px",
+                color: "#1d2a28",
+                "::placeholder": { color: "#95a19c" },
               },
+              invalid: { color: "#b54747" },
             },
-            invalid: {
-              color: "#9e2146",
-            },
-          },
-        }}
-      />
+          }}
+        />
+      </div>
+      {error && <p className="checkout-error" role="alert">{error}</p>}
       <button
-        className="btn btn-sm btn-primary my-4"
+        className="button button--primary checkout-submit"
         type="submit"
-        disabled={!stripe || !clientSecret}
+        disabled={!stripe || !clientSecret || loading}
       >
-        Pay
+        {loading ? "Preparing secure checkout..." : "Pay $10 and join Pro"}
       </button>
-      <p className="text-red-600">{error}</p>
-      {transactionId && (
-        <p className="text-green-600"> Your transaction id: {transactionId}</p>
-      )}
+      <p className="checkout-disclaimer">
+        Secure payment processed by Stripe. Your account is upgraded only after
+        the server verifies the payment.
+      </p>
     </form>
   );
+};
+
+CheckoutForm.propTypes = {
+  type: PropTypes.string,
 };
 
 export default CheckoutForm;
